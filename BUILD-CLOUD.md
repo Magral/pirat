@@ -1,6 +1,20 @@
 # Облачная Android-сборка для `Magral/pirat`
 
-Проект настроен под Unity `6000.3.31f1` и Android ARM64. Сцена `ShipPrototype` создаётся Editor-скриптом при первом вызове меню или перед сборкой, затем добавляется в Build Settings.
+Проект настроен под Unity `6000.3.31f1` и Android ARM64. Сцена `Assets/Scenes/ShipPrototype.unity` зарегистрирована в EditorBuildSettings.
+
+## Существующая конфигурация
+
+В Unity Build Automation для Magral/pirat проверьте историю заданий и SHA. Для кандидата выберите ветку `release/black-map-0.1.0` или соответствующий коммит после слияния в main. Укажите Android, IL2CPP, ARM64, APK. Проверьте в логе назначенный SHA до диагностики компиляции. Сохраните APK и пройдите [проверку на устройстве](RELEASE.md).
+
+## Локальная сборка
+
+В редакторе с Android Build Support, SDK, NDK и JDK переключите платформу на Android и выберите **Black Map → Build Android APK**. Для командной строки из корня проекта используйте
+
+```sh
+Unity -batchmode -quit -projectPath "$PWD" -buildTarget Android -executeMethod PrototypeSetup.BuildAndroid -logFile -
+```
+
+Результат при успехе — `Builds/BlackMap.apk`.
 
 ## Подключить Unity Build Automation
 

@@ -3,9 +3,9 @@ using UnityEngine;
 public sealed class ShipMotor : MonoBehaviour
 {
     [SerializeField, Min(0f)] private float topSpeed = 8f;
-    [SerializeField, Min(0f)] private float acceleration = 3.5f;
-    [SerializeField, Min(0f)] private float turnRate = 68f;
-    [SerializeField, Min(0f)] private float drag = 0.65f;
+    [SerializeField, Min(0f)] private float acceleration = 5f;
+    [SerializeField, Min(0f)] private float turnRate = 115f;
+    [SerializeField, Min(0f)] private float drag = 6f;
     [SerializeField, Range(0, 3)] private int upgradeLevel;
 
     private float throttle;
@@ -14,6 +14,7 @@ public sealed class ShipMotor : MonoBehaviour
     private bool anchored;
     private Vector3 visualBase;
 
+    public const int ObstacleLayer = 8;
     public float Speed => speed;
     public bool IsAnchored => anchored;
 
@@ -40,9 +41,12 @@ public sealed class ShipMotor : MonoBehaviour
         float rate = Mathf.Abs(targetSpeed) > Mathf.Abs(speed) ? acceleration : drag;
         speed = Mathf.MoveTowards(speed, targetSpeed, rate * Time.deltaTime);
 
-        float steeringFactor = Mathf.Clamp01(Mathf.Abs(speed) / 1.5f);
+        float steeringFactor = anchored ? 0f : 1f;
         transform.Rotate(0f, rudder * turnRate * steeringFactor * Time.deltaTime, 0f, Space.World);
-        transform.position += transform.forward * (speed * Time.deltaTime);
+        Vector3 next = transform.position + transform.forward * (speed * Time.deltaTime);
+        if (Mathf.Abs(next.x) > 30 || Mathf.Abs(next.z) > 30 ||
+            Physics.CheckSphere(next, 1.5f, 1 << ObstacleLayer)) speed = 0;
+        else transform.position = next;
 
         // Gentle bob and heel are visual only; the movement remains on a flat plane.
         float phase = Time.time * 1.8f + transform.position.x * 0.11f;

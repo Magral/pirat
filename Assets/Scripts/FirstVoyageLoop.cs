@@ -1,77 +1,75 @@
 using UnityEngine;
 
-/// <summary>First playable loop: leave harbor, collect treasure, return, buy a ship upgrade.</summary>
 public sealed class FirstVoyageLoop : MonoBehaviour
 {
     private const string CoinsKey = "black_map_coins";
     private const string UpgradeKey = "black_map_ship_upgrade";
     private ShipMotor ship;
     private Transform chest;
-    private Vector3 harborPosition;
-    private int coins;
-    private int upgradeLevel;
-    private bool sailedOut;
-    private bool carryingTreasure;
-    private bool deliveredThisVisit;
+    private Vector3 harbor;
+    private AudioSource effects;
+    private AudioClip bell;
+    private AudioClip click;
+    private AudioSource wind;
+    public Voyage State { get; private set; }
+    public Vector3 Course => Vector3.ProjectOnPlane((State.Cargo ? harbor : chest.position) - ship.transform.position, Vector3.up);
 
-    public int Coins => coins;
-    public int UpgradeLevel => upgradeLevel;
-    public bool CanUpgrade => ship != null && Vector3.Distance(ship.transform.position, harborPosition) < 5f && coins > 0 && upgradeLevel < 3;
-    public string Status { get; private set; } = "ПИРАТСКАЯ ГАВАНЬ — выходи в море";
-
-    public void Initialize(ShipMotor shipMotor, Transform treasureChest, Vector3 harbor)
+    public void Initialize(ShipMotor motor, Transform treasure, Vector3 home)
     {
-        ship = shipMotor;
-        chest = treasureChest;
-        harborPosition = harbor;
-        coins = PlayerPrefs.GetInt(CoinsKey, 0);
-        upgradeLevel = PlayerPrefs.GetInt(UpgradeKey, 0);
-        ship.SetUpgradeLevel(upgradeLevel);
+        ship = motor;
+        chest = treasure;
+        harbor = home;
+        State = new Voyage(PlayerPrefs.GetInt(CoinsKey), PlayerPrefs.GetInt(UpgradeKey));
+        ship.SetUpgradeLevel(State.Level);
+        effects = gameObject.AddComponent<AudioSource>();
+        bell = Resources.Load<AudioClip>("Bell");
+        click = Resources.Load<AudioClip>("Click");
+        Loop("Surf", .45f);
+        wind = Loop("Wind", 0);
+    }
+
+    private AudioSource Loop(string path, float volume)
+    {
+        var source = gameObject.AddComponent<AudioSource>();
+        source.clip = Resources.Load<AudioClip>(path);
+        source.loop = true;
+        source.volume = volume;
+        source.Play();
+        return source;
     }
 
     private void Update()
     {
-        if (ship == null || chest == null) return;
-        float fromHarbor = Vector3.Distance(ship.transform.position, harborPosition);
-        if (!sailedOut && fromHarbor > 5f)
+        wind.volume = Mathf.Abs(ship.Speed) / 22f;
+        Vector3 p = ship.transform.position;
+        p.y = 0;
+        var target = chest.position;
+        target.y = 0;
+        var change = State.Move(Vector3.Distance(p, harbor), Vector3.Distance(p, target));
+        if (change == Voyage.Change.None) return;
+        chest.gameObject.SetActive(!State.Cargo);
+        effects.PlayOneShot(bell);
+        if (change == Voyage.Change.Delivery)
         {
-            sailedOut = true;
-            deliveredThisVisit = false;
-            Status = "ВЫХОД В МОРЕ — найди золотой сундук";
+            if (!ship.IsAnchored) ship.ToggleAnchor();
+            Save();
         }
-
-        if (sailedOut && !carryingTreasure && Vector3.Distance(ship.transform.position, chest.position) < 2.8f)
-        {
-            carryingTreasure = true;
-            chest.gameObject.SetActive(false);
-            Status = "СОКРОВИЩЕ НА БОРТУ — возвращайся в гавань";
-        }
-
-        if (carryingTreasure && fromHarbor < 5f)
-        {
-            carryingTreasure = false;
-            sailedOut = false;
-            deliveredThisVisit = true;
-            coins++;
-            PlayerPrefs.SetInt(CoinsKey, coins);
-            PlayerPrefs.Save();
-            chest.gameObject.SetActive(true);
-            Status = "СОКРОВИЩЕ СДАНО — купи улучшение корабля";
-        }
-
-        if (!sailedOut && !carryingTreasure && !deliveredThisVisit && fromHarbor < 5f)
-            Status = "ПИРАТСКАЯ ГАВАНЬ — выходи в море";
     }
+
+    public void Click() => effects.PlayOneShot(click);
 
     public void BuyUpgrade()
     {
-        if (!CanUpgrade) return;
-        coins--;
-        upgradeLevel++;
-        ship.SetUpgradeLevel(upgradeLevel);
-        PlayerPrefs.SetInt(CoinsKey, coins);
-        PlayerPrefs.SetInt(UpgradeKey, upgradeLevel);
+        if (!State.Upgrade()) return;
+        ship.SetUpgradeLevel(State.Level);
+        Save();
+        Click();
+    }
+
+    private void Save()
+    {
+        PlayerPrefs.SetInt(CoinsKey, State.Coins);
+        PlayerPrefs.SetInt(UpgradeKey, State.Level);
         PlayerPrefs.Save();
-        Status = "КОРАБЛЬ УЛУЧШЕН — можно отправляться снова";
     }
 }

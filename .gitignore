@@ -23,3 +23,6 @@
 *.mdb.meta
 sysinfo.txt
 .DS_Store
+
+Tests/bin/
+Tests/obj/

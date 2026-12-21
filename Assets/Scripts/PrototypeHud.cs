@@ -1,92 +1,98 @@
 using UnityEngine;
 
-/// <summary>Minimal touch controls drawn with IMGUI so the prototype has no package dependency.</summary>
 public sealed class PrototypeHud : MonoBehaviour
 {
     private ShipMotor ship;
     private FirstVoyageLoop voyage;
-    private int steeringFinger = -1;
-    private float throttle;
-    private float rudder;
-    private Rect stickRect;
-    private Rect anchorRect;
-    private GUIStyle labelStyle;
-    private GUIStyle buttonStyle;
+    private int finger = -1;
+    private Vector2 input;
+    private bool started;
+    private GUIStyle text, button;
+    private readonly Rect stick = new Rect(24, 344, 172, 172);
+    private float Scale => Mathf.Min(Screen.safeArea.height / 540f, Screen.safeArea.width / 820f);
+    private Vector2 Origin => new Vector2(Screen.safeArea.x, Screen.height - Screen.safeArea.yMax);
 
     private void Start()
     {
-        if (transform.parent == null) return;
-        ship = transform.parent.Find("Player Ship")?.GetComponent<ShipMotor>();
+        ship = transform.parent.Find("Player Ship").GetComponent<ShipMotor>();
         voyage = transform.parent.GetComponent<FirstVoyageLoop>();
+    }
+
+    private void OnApplicationPause(bool paused)
+    {
+        if (!paused || !ship) return;
+        finger = -1;
+        input = Vector2.zero;
+        ship.SetInput(0, 0);
+        if (!ship.IsAnchored) ship.ToggleAnchor();
+    }
+
+    private void Anchor()
+    {
+        ship.ToggleAnchor();
+        voyage.Click();
     }
 
     private void Update()
     {
-        if (ship == null) return;
-        ReadKeyboard();
-        ReadTouch();
-        ship.SetInput(throttle, rudder);
-    }
-
-    private void ReadKeyboard()
-    {
-        if (Input.GetKeyDown(KeyCode.Space)) ship.ToggleAnchor();
-        if (steeringFinger < 0)
-        {
-            throttle = Input.GetAxisRaw("Vertical");
-            rudder = Input.GetAxisRaw("Horizontal");
-        }
-    }
-
-    private void ReadTouch()
-    {
-        stickRect = new Rect(24f, Screen.height - 185f, 150f, 150f);
-        anchorRect = new Rect(Screen.width - 156f, Screen.height - 96f, 132f, 64f);
+        if (!started || Scale <= 0) return;
+        if (Input.GetKeyDown(KeyCode.Space)) Anchor();
+        if (Input.touchCount == 0) finger = -1;
+        if (finger < 0) input = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
         for (int i = 0; i < Input.touchCount; i++)
         {
-            Touch touch = Input.GetTouch(i);
-            Vector2 guiPoint = new Vector2(touch.position.x, Screen.height - touch.position.y);
-            if (touch.phase == TouchPhase.Began && stickRect.Contains(guiPoint)) steeringFinger = touch.fingerId;
-            if (touch.fingerId == steeringFinger)
+            Touch t = Input.GetTouch(i);
+            Vector2 point = (new Vector2(t.position.x, Screen.height - t.position.y) - Origin) / Scale;
+            if (finger < 0 && t.phase == TouchPhase.Began && stick.Contains(point)) finger = t.fingerId;
+            if (t.fingerId != finger) continue;
+            input = Vector2.ClampMagnitude((point - stick.center) / 64f, 1);
+            input.y *= -1;
+            if (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled)
             {
-                Vector2 center = new Vector2(stickRect.center.x, stickRect.center.y);
-                Vector2 offset = Vector2.ClampMagnitude((guiPoint - center) / (stickRect.width * 0.42f), 1f);
-                rudder = offset.x;
-                throttle = offset.y < -0.18f ? -offset.y : 0f;
-                if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
-                {
-                    steeringFinger = -1;
-                    throttle = 0f;
-                    rudder = 0f;
-                }
+                finger = -1;
+                input = Vector2.zero;
             }
         }
+        ship.SetInput(Mathf.Abs(input.y) < .15f ? 0 : input.y, input.x);
     }
 
     private void OnGUI()
     {
-        if (ship == null) return;
-        if (labelStyle == null)
+        if (!ship || Scale <= 0) return;
+        text ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 19, normal = { textColor = Color.white } };
+        button ??= new GUIStyle(GUI.skin.button) { fontSize = 19, fontStyle = FontStyle.Bold };
+        var old = GUI.matrix;
+        GUI.matrix = Matrix4x4.TRS(Origin, Quaternion.identity, Vector3.one * Scale);
+        float w = Screen.safeArea.width / Scale;
+        if (!started)
         {
-            labelStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, normal = { textColor = Color.white } };
-            buttonStyle = new GUIStyle(GUI.skin.button) { fontSize = 17, fontStyle = FontStyle.Bold };
+            GUI.Box(new Rect(w/2-300, 118, 600, 304), "");
+            GUI.Label(new Rect(w/2-250, 145, 500, 60), "Ч Ё Р Н А Я   К А Р Т А", text);
+            GUI.Label(new Rect(w/2-290, 210, 580, 94), "Веди корабль к сундуку и вернись за наградой.\nВверх и вниз — ход, в стороны — поворот.\nЯкорь остановит корабль.", text);
+            if (GUI.Button(new Rect(w/2-122, 325, 244, 64), "Выйти в море", button))
+            {
+                started = true;
+                voyage.Click();
+                if (ship.IsAnchored) ship.ToggleAnchor();
+            }
         }
-        stickRect = new Rect(24f, Screen.height - 185f, 150f, 150f);
-        anchorRect = new Rect(Screen.width - 156f, Screen.height - 96f, 132f, 64f);
-        GUI.Label(new Rect(20f, 18f, 240f, 36f), $"СКОРОСТЬ  {Mathf.Abs(ship.Speed):0.0}", labelStyle);
-        if (voyage != null)
+        else
         {
-            GUI.Label(new Rect(20f, 48f, Mathf.Max(250f, Screen.width - 40f), 32f), voyage.Status, labelStyle);
-            GUI.Label(new Rect(20f, 78f, 200f, 30f), $"ЗОЛОТО  {voyage.Coins}", labelStyle);
+            Voyage v = voyage.State;
+            Vector3 course = voyage.Course;
+            float angle = Vector3.SignedAngle(ship.transform.forward, course, Vector3.up);
+            string helm = Mathf.Abs(angle) < 9 ? "прямо" : (angle > 0 ? "вправо " : "влево ") + $"{Mathf.Abs(angle):0}°";
+            string goal = v.Cargo ? "В гавань" : "К сундуку";
+            GUI.Box(new Rect(12, 12, w-24, 78), "");
+            GUI.Label(new Rect(14, 14, 210, 72), $"Золото  {v.Coins}   •   Паруса  {v.Level}/3\nХод  {Mathf.Abs(ship.Speed):0.0}", text);
+            GUI.Label(new Rect(225, 14, w-460, 72), $"{goal}  {course.magnitude:0} м  •  {helm}\n" +
+                (v.CanUpgrade ? "Гавань • доступно улучшение" : ship.IsAnchored ? "Корабль на якоре" :
+                v.Level == 3 ? "Все паруса улучшены" : v.Cargo ? "Сундук на борту" : "Подойди к сундуку"), text);
+            if (v.CanUpgrade && GUI.Button(new Rect(w-230, 20, 208, 60), "Паруса +1,5 м/с\n1 золото", button)) voyage.BuyUpgrade();
+            GUI.Box(stick, "");
+            GUI.Box(new Rect(stick.center.x + input.x*60-26, stick.center.y - input.y*60-26, 52, 52), "");
+            if (GUI.Button(new Rect(w-208, 436, 184, 80), ship.IsAnchored ? "Снять якорь" : "Якорь", button)) Anchor();
         }
-
-        Color old = GUI.color;
-        GUI.color = new Color(0.08f, 0.15f, 0.18f, 0.62f);
-        GUI.Box(stickRect, "");
-        GUI.color = old;
-        GUI.Label(new Rect(stickRect.x + 29f, stickRect.y + 48f, 100f, 42f), "КУРС / ХОД", labelStyle);
-        if (GUI.Button(anchorRect, ship.IsAnchored ? "СНЯТЬСЯ" : "ЯКОРЬ", buttonStyle)) ship.ToggleAnchor();
-        if (voyage != null && voyage.CanUpgrade && GUI.Button(new Rect(Screen.width - 230f, 18f, 210f, 58f), "УЛУЧШИТЬ КОРАБЛЬ", buttonStyle))
-            voyage.BuyUpgrade();
+        GUI.matrix = old;
     }
 }

@@ -6,13 +6,21 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+[InitializeOnLoad]
 public static class PrototypeSetup
 {
     public const string ScenePath = "Assets/Scenes/ShipPrototype.unity";
 
     static PrototypeSetup()
     {
-        EditorApplication.delayCall += EnsureSceneAndBuildSettings;
+        EditorApplication.delayCall += () =>
+        {
+            if (!EditorApplication.isPlayingOrWillChangePlaymode && !BuildPipeline.isBuildingPlayer)
+                EnsureSceneAndBuildSettings();
+        };
     }
 
     [MenuItem("Black Map/Create Prototype Scene")]
@@ -31,10 +39,51 @@ public static class PrototypeSetup
 
     public static void EnsureSceneAndBuildSettings()
     {
+        ConfigureGraphics();
+        if (EditorUserBuildSettings.activeBuildTarget == BuildTarget.Android)
+            PrepareAndroidBuild.ConfigureAndroid();
         if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) == null)
             CreatePrototypeScene();
         else
             AddSceneToBuildSettings();
+    }
+
+    private static void ConfigureGraphics()
+    {
+        const string path = "Assets/MarinePipeline.asset";
+        var pipeline = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(path);
+        if (!pipeline)
+        {
+            const string rendererPath = "Assets/MarineRenderer.asset";
+            var renderer = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(rendererPath);
+            if (!renderer)
+            {
+                renderer = ScriptableObject.CreateInstance<UniversalRendererData>();
+                ResourceReloader.ReloadAllNullIn(renderer, "Packages/com.unity.render-pipelines.universal");
+                AssetDatabase.CreateAsset(renderer, rendererPath);
+            }
+            pipeline = UniversalRenderPipelineAsset.Create(renderer);
+            AssetDatabase.CreateAsset(pipeline, path);
+        }
+        GraphicsSettings.defaultRenderPipeline = pipeline;
+        QualitySettings.renderPipeline = pipeline;
+        const string materialPath = "Assets/Resources/Marine.mat";
+        if (!AssetDatabase.LoadAssetAtPath<Material>(materialPath))
+            AssetDatabase.CreateAsset(new Material(Shader.Find("Universal Render Pipeline/Lit")), materialPath);
+        AssetDatabase.SaveAssets();
+    }
+
+    [MenuItem("Black Map/Build Android APK")]
+    public static void BuildAndroid()
+    {
+        EnsureSceneAndBuildSettings();
+        PrepareAndroidBuild.ConfigureAndroid();
+        EditorUserBuildSettings.buildAppBundle = false;
+        System.IO.Directory.CreateDirectory("Builds");
+        var report = BuildPipeline.BuildPlayer(new[] { ScenePath }, "Builds/BlackMap.apk",
+            BuildTarget.Android, BuildOptions.None);
+        if (report.summary.result != BuildResult.Succeeded)
+            throw new BuildFailedException(report.summary.result.ToString());
     }
 
     private static void AddSceneToBuildSettings()
@@ -53,14 +102,22 @@ public sealed class PrepareAndroidBuild : IPreprocessBuildWithReport
         PrototypeSetup.EnsureSceneAndBuildSettings();
         if (report.summary.platform != BuildTarget.Android) return;
 
+        ConfigureAndroid();
+    }
+
+    public static void ConfigureAndroid()
+    {
+        PlayerSettings.Android.bundleVersionCode = 1;
+        var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/BlackMap.png");
+        PlayerSettings.SetIconsForTargetGroup(BuildTargetGroup.Unknown, new[] { icon });
         PlayerSettings.productName = "Чёрная карта";
         PlayerSettings.companyName = "Magral";
         PlayerSettings.bundleVersion = "0.1.0";
-        PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, "com.magral.blackmap");
+        PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.magral.blackmap");
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
         PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
         PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
-        PlayerSettings.SetScriptingBackend(BuildTargetGroup.Android, ScriptingImplementation.IL2CPP);
+        PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
     }
 }
 #endif
