@@ -108,12 +108,17 @@ public sealed class PrepareAndroidBuild : IPreprocessBuildWithReport
 
     public static void ConfigureAndroid()
     {
-        PlayerSettings.Android.bundleVersionCode = 1;
+        if (PlayerSettings.GetUseDefaultGraphicsAPIs(BuildTarget.Android))
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
+        var apis = PlayerSettings.GetGraphicsAPIs(BuildTarget.Android);
+        if (apis.Length != 1 || apis[0] != GraphicsDeviceType.OpenGLES3)
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.OpenGLES3 });
+        PlayerSettings.Android.bundleVersionCode = 2;
         var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/BlackMap.png");
         PlayerSettings.SetIconsForTargetGroup(BuildTargetGroup.Unknown, new[] { icon });
         PlayerSettings.productName = "Чёрная карта";
         PlayerSettings.companyName = "Magral";
-        PlayerSettings.bundleVersion = "0.1.0";
+        PlayerSettings.bundleVersion = "0.1.1";
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.magral.blackmap");
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
         PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;

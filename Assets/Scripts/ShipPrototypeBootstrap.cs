@@ -115,6 +115,9 @@ public sealed class ShipPrototypeBootstrap : MonoBehaviour
         var cameraObject = new GameObject("Isometric Camera");
         cameraObject.transform.SetParent(transform, false);
         var camera = cameraObject.AddComponent<Camera>();
+        cameraObject.tag = "MainCamera";
+        camera.allowHDR = false;
+        camera.allowMSAA = false;
         camera.orthographic = true;
         camera.orthographicSize = 9f;
         camera.backgroundColor = new Color(0.08f, 0.29f, 0.38f);
@@ -122,6 +125,7 @@ public sealed class ShipPrototypeBootstrap : MonoBehaviour
         cameraObject.AddComponent<AudioListener>();
         var rig = cameraObject.AddComponent<IsometricFollowCamera>();
         rig.SetTarget(transform.Find("Player Ship"));
+        cameraObject.AddComponent<VoyageView>();
     }
 
     private void CreateHud()
