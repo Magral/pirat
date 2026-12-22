@@ -68,8 +68,9 @@ public static class PrototypeSetup
         GraphicsSettings.defaultRenderPipeline = pipeline;
         QualitySettings.renderPipeline = pipeline;
         const string materialPath = "Assets/Resources/Marine.mat";
-        if (!AssetDatabase.LoadAssetAtPath<Material>(materialPath))
-            AssetDatabase.CreateAsset(new Material(Shader.Find("Universal Render Pipeline/Lit")), materialPath);
+        var marine = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+        if (!marine || !marine.shader || marine.shader.name != "Universal Render Pipeline/Lit")
+            throw new BuildFailedException("Missing URP Lit material at " + materialPath);
         AssetDatabase.SaveAssets();
     }
 

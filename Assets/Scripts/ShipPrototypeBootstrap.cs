@@ -4,11 +4,7 @@ using UnityEngine;
 public sealed class ShipPrototypeBootstrap : MonoBehaviour
 {
     [SerializeField] private bool buildOnStart = true;
-    [SerializeField] private Material seaMaterial;
-    [SerializeField] private Material hullMaterial;
-    [SerializeField] private Material deckMaterial;
-    [SerializeField] private Material sailMaterial;
-
+    private Material marine;
     private void Start()
     {
         Application.targetFrameRate = 60;
@@ -20,6 +16,7 @@ public sealed class ShipPrototypeBootstrap : MonoBehaviour
     public void Build()
     {
         if (transform.childCount > 0) return;
+        marine = Resources.Load<Material>("Marine");
         CreateLighting();
         CreateSea();
         CreateIsland(new Vector3(19f, 0f, 20f), new Vector3(8f, 1.2f, 7f));
@@ -49,7 +46,7 @@ public sealed class ShipPrototypeBootstrap : MonoBehaviour
         sea.name = "Sea — prototype surface";
         sea.transform.SetParent(transform, false);
         sea.transform.localScale = new Vector3(18f, 1f, 18f);
-        sea.GetComponent<Renderer>().sharedMaterial = GetMaterial(seaMaterial, new Color(0.08f, 0.38f, 0.49f), 0.25f);
+        sea.GetComponent<Renderer>().sharedMaterial = MakeMaterial(new Color(0.08f, 0.38f, 0.49f), 0.25f);
     }
 
     private void CreateIsland(Vector3 position, Vector3 scale)
@@ -89,10 +86,10 @@ public sealed class ShipPrototypeBootstrap : MonoBehaviour
         ship.transform.position = new Vector3(0f, 0.5f, 0f);
         ship.AddComponent<ShipMotor>();
         ship.transform.rotation = Quaternion.Euler(0, 41, 0);
-        Material wood = GetMaterial(hullMaterial, new Color(.22f,.09f,.055f), .1f);
+        Material wood = MakeMaterial(new Color(.22f,.09f,.055f), .1f);
         Cutter.Build(ship.transform, wood,
-            GetMaterial(deckMaterial, new Color(.84f,.52f,.23f), 0),
-            GetMaterial(sailMaterial, new Color(1,.89f,.62f), 0),
+            MakeMaterial(new Color(.84f,.52f,.23f), 0),
+            MakeMaterial(new Color(1,.89f,.62f), 0),
             MakeMaterial(new Color(.84f,.09f,.04f), 0));
         CreatePart(PrimitiveType.Cylinder, "Mast", ship.transform,
             new Vector3(0,2.15f,0), new Vector3(.1f,1.8f,.1f), wood);
@@ -165,16 +162,9 @@ public sealed class ShipPrototypeBootstrap : MonoBehaviour
         voyage.Initialize(transform.Find("Player Ship").GetComponent<ShipMotor>(), chest.transform, Vector3.zero);
     }
 
-    private Material GetMaterial(Material material, Color color, float smoothness)
-    {
-        return material != null ? material : MakeMaterial(color, smoothness);
-    }
-
     private Material MakeMaterial(Color color, float smoothness)
     {
-        var shader = Resources.Load<Material>("Marine").shader;
-        if (shader == null) shader = Shader.Find("Standard");
-        var material = new Material(shader) { color = color };
+        var material = new Material(marine) { color = color };
         if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", smoothness);
         return material;
     }

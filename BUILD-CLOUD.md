@@ -30,3 +30,11 @@ Unity Build Automation выполняет сборку в облаке, но с�
 ## Если cloud builder просит лицензирование или SDK
 
 Проверить, что конфигурация использует поддерживаемую редакцию Unity и Android SDK, который доступен для `6000.3.31f1`. В проекте задаются application id `com.magral.blackmap`, минимальный Android API 26 и ARM64.
+
+## GitHub Actions
+
+Black Map Android запускает тесты при изменениях игры в main и release/**. Ручной запуск доступен через Actions → Black Map Android → Run workflow. Только зелёная задача apk с архивом BlackMap-<SHA> подтверждает сборку. Статус skipped означает, что APK нет.
+
+Для GameCI нужна разрешённая активация Unity. Вариант с Unity Personal использует секреты репозитория UNITY_LICENSE (содержимое файла лицензии), UNITY_EMAIL и UNITY_PASSWORD. Не публикуйте их в чате, коде или журналах. Включайте только для доверенных веток и с учётом условий лицензирования. При использовании Unity Build Automation достаточно включить Auto-build для main в Unity, личные данные в GitHub для этого не нужны.
+
+Архив содержит тестовый APK и SHA-256. Срок хранения 7 дней. Перед публикацией проверьте подпись, установку и игровой цикл на Android.

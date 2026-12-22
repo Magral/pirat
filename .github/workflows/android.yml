@@ -1,0 +1,61 @@
+name: Black Map Android
+on:
+  push:
+    branches: [main, 'release/**']
+    paths: ['Assets/**', 'Packages/**', 'ProjectSettings/**', 'Tests/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    outputs:
+      licensed: ${{ steps.license.outputs.ready }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: dotnet run --project Tests
+      - name: Check activation configuration
+        id: license
+        env:
+          READY: ${{ secrets.UNITY_LICENSE != '' && secrets.UNITY_EMAIL != '' && secrets.UNITY_PASSWORD != '' }}
+        run: |
+          echo "ready=$READY" >> "$GITHUB_OUTPUT"
+          if [ "$READY" != true ]; then
+            echo "APK skipped. Unity activation secrets unavailable. See BUILD-CLOUD.md." >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::Unity activation unavailable. Only voyage tests ran."
+          fi
+  apk:
+    needs: verify
+    if: needs.verify.outputs.licensed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          customImage: unityci/editor:ubuntu-6000.3.31f1-android-4.0.0
+          targetPlatform: Android
+          buildMethod: PrototypeSetup.BuildAndroid
+          versioning: None
+      - name: Check archive and ARM64 player
+        run: |
+          unzip -tq Builds/BlackMap.apk
+          unzip -Z1 Builds/BlackMap.apk | grep -Fx lib/arm64-v8a/libil2cpp.so
+          sha256sum Builds/BlackMap.apk > Builds/BlackMap.apk.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: BlackMap-${{ github.sha }}
+          path: Builds/BlackMap.apk*
+          if-no-files-found: error
+          retention-days: 7
